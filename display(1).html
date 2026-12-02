@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>社内お知らせ掲示板</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html{font-size:clamp(10px,1.05vw,40px)}
+html,body{height:100%}
+body{overflow:hidden;color:#fff;font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;
+  background:radial-gradient(ellipse at 88% 0,rgba(124,196,255,.5),transparent 55%),radial-gradient(ellipse at 0 100%,rgba(28,120,242,.55),transparent 60%),linear-gradient(135deg,#051638,#0b3a8e 50%,#06204f)}
+.screen{height:100vh;display:grid;grid-template-columns:28% minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:1rem 1.3rem;padding:1.2rem 1.5rem 1rem}
+.glass{background:linear-gradient(160deg,rgba(255,255,255,.16),rgba(8,30,80,.42));border:1px solid rgba(255,255,255,.16);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:1.2rem;box-shadow:0 .8rem 2.4rem rgba(0,10,40,.4)}
+.left{display:flex;flex-direction:column;gap:1rem;min-height:0}
+.clock{padding:1.1rem 1.4rem;text-align:center}
+.time{font-size:5rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.time small{font-size:2.2rem;margin-left:.5rem;font-weight:600;opacity:.9}
+.date{margin-top:.6rem;font-size:1.6rem;font-weight:600}
+.index{flex:1;min-height:0;overflow:hidden;padding:1rem 1.1rem}
+.index h2{font-size:1.4rem;font-weight:700;margin-bottom:.6rem}
+.it{padding:.5rem .8rem;border-bottom:1px solid rgba(255,255,255,.12);color:rgba(255,255,255,.7);font-size:1.25rem;line-height:1.4;overflow-wrap:anywhere}
+.it b{display:block;font-size:1.05rem;font-weight:600}
+.it.now{background:rgba(255,255,255,.1);border-left:.35rem solid var(--c);border-radius:.4rem;color:#fff;font-weight:700}
+.it.now b{color:#FFB35C}
+.main{--c:#2B6CB0;display:flex;flex-direction:column;min-height:0;padding:1.5rem 2.2rem 1.4rem;border-color:rgba(255,255,255,.25)}
+[data-cat="重要"]{--c:#E0344B}[data-cat="注意"]{--c:#F28C28}[data-cat="安全"]{--c:#1E9E63}[data-cat="一般"]{--c:#2B6CB0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+.badge{padding:.1rem 1.3rem;border-radius:2rem;background:var(--c);font-size:1.6rem;font-weight:800}
+.tr{display:flex;align-items:center;gap:.8rem}
+.chip{padding:.15rem 1rem;border-radius:2rem;background:rgba(255,255,255,.16);font-size:1.4rem;font-weight:700;white-space:nowrap}
+.chip.today{background:#E0344B}
+.count{padding:.15rem 1.1rem;border-radius:2rem;background:rgba(255,255,255,.14);font-size:1.4rem;font-weight:700}
+.wrap{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:1.8rem;padding:1rem 0}
+.ttl{border-left:.5rem solid var(--c);padding-left:1.4rem;font-size:5rem;font-weight:800;line-height:1.2;overflow-wrap:anywhere}
+.txt{padding-left:1.9rem;font-size:3.2rem;font-weight:700;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.empty{font-size:3.4rem;font-weight:700;text-align:center;opacity:.85}
+.prog{height:.7rem;border-radius:1rem;background:rgba(255,255,255,.18);overflow:hidden}
+.prog i{display:block;height:100%;width:0;border-radius:1rem;background:var(--c)}
+@keyframes p{to{width:100%}}
+.fade{animation:f .6s}@keyframes f{from{opacity:0}to{opacity:1}}
+.ticker{grid-column:1/-1;display:flex;align-items:center;gap:1.2rem;min-height:3.4rem;padding:.35rem 1.2rem;border-radius:.9rem;background:rgba(4,18,52,.78)}
+.ticker[hidden]{display:none}
+.lab{flex:none;padding:.05rem 1rem;border-radius:.5rem;background:#2B6CB0;font-size:1.3rem;font-weight:800}
+.mq{flex:1;min-width:0;overflow:hidden}
+.trk{display:inline-flex;white-space:nowrap;animation:m 30s linear infinite}
+.grp{display:inline-flex;align-items:center;flex:none}
+.tip{font-size:1.6rem;font-weight:600}.sep{margin:0 2.2rem;color:#FFC83D;font-size:1rem}
+@keyframes m{to{transform:translateX(-50%)}}
+</style>
+</head>
+<body>
+<div class="screen">
+  <aside class="left">
+    <div class="glass clock"><div class="time" id="time"></div><div class="date" id="date"></div></div>
+    <div class="glass index"><h2 id="idxTitle"></h2><div id="idx"></div></div>
+  </aside>
+  <section class="glass main" id="main" data-cat="一般">
+    <div class="top"><span class="badge" id="badge"></span><span class="tr"><span id="chip"></span><span class="count" id="count"></span></span></div>
+    <div class="wrap" id="wrap"><div class="ttl" id="ttl"></div><div class="txt" id="txt"></div></div>
+    <div class="prog"><i id="bar"></i></div>
+  </section>
+  <div class="ticker" id="ticker" hidden><span class="lab">社内連絡</span><div class="mq" id="mq"></div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(function(){
+  'use strict';
+  var sb = window.supabase.createClient('https://qfndfbjohdhhhkbkqehd.supabase.co','sb_publishable_zmUVerRR5Dk8N5YrPetgYw_RiYeU8in');
+  var ORDER={'重要':0,'注意':1,'安全':2,'一般':3}, WEEK=['日','月','火','水','木','金','土'];
+  var SPEED={1:4.5,2:6.5,3:9}, LABELS=['現在表示中','次のスライド','その次のスライド','さらに次のスライド'];
+  var data={settings:{},posts:[],tips:[]}, raw='', posts=[], idx=0, timer=null, lastDay='';
+
+  function $(id){return document.getElementById(id);}
+  function pad(n){return (n<10?'0':'')+n;}
+  function today(){var d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+  function ymd(s){var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');return m?new Date(+m[1],+m[2]-1,+m[3]):null;}
+  function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e;}
+  function setting(k,def,min){var v=parseInt((data.settings||{})[k],10);return (v&&v>=min)?v:def;}
+
+  function tick(){
+    var d=new Date();
+    $('time').textContent=pad(d.getHours())+':'+pad(d.getMinutes());
+    $('time').appendChild(el('small','',pad(d.getSeconds())));
+    $('date').textContent=d.getFullYear()+'.'+pad(d.getMonth()+1)+'.'+pad(d.getDate())+' ('+WEEK[d.getDay()]+')';
+    if(today()!==lastDay){var first=!lastDay;lastDay=today();if(!first)go(0);}
+  }
+
+  function visible(){
+    var t=today();
+    return data.posts.filter(function(p){
+      return p&&p.title&&!(p.start&&p.start>t)&&!(p.end&&p.end<t);
+    }).sort(function(a,b){
+      if(!!a.pinned!==!!b.pinned)return a.pinned?-1:1;
+      var ca=ORDER[a.category],cb=ORDER[b.category];ca=ca===undefined?9:ca;cb=cb===undefined?9:cb;
+      if(ca!==cb)return ca-cb;
+      var ea=(a.eventDate&&a.eventDate>=t)?a.eventDate:'9999',eb=(b.eventDate&&b.eventDate>=t)?b.eventDate:'9999';
+      if(ea!==eb)return ea<eb?-1:1;
+      return (b.updated||'')<(a.updated||'')?-1:1;
+    });
+  }
+
+  function fit(){
+    var w=$('wrap'),s=1;
+    $('ttl').style.fontSize='';$('txt').style.fontSize='';
+    while(w.scrollHeight>w.clientHeight+1&&s>.4){s-=.05;$('ttl').style.fontSize=(5*s)+'rem';$('txt').style.fontSize=(3.2*s)+'rem';}
+  }
+
+  function render(){
+    posts=visible();
+    var n=posts.length, box=$('idx'), main=$('main'), bar=$('bar');
+    if(idx>=n)idx=0;
+    box.textContent='';
+    $('idxTitle').textContent='掲示スライド一覧(全'+n+'件)';
+    bar.style.animation='none';void bar.offsetWidth;
+    if(!n){
+      main.setAttribute('data-cat','一般');
+      $('badge').textContent='';$('badge').style.display='none';
+      $('chip').textContent='';$('count').style.display='none';
+      $('ttl').textContent='';$('ttl').style.borderLeft='0';$('ttl').style.display='none';
+      $('txt').className='empty';$('txt').textContent='お知らせはありません';
+      return;
+    }
+    var p=posts[idx], cat=p.category||'一般';
+    main.setAttribute('data-cat',cat);
+    $('badge').style.display='';$('badge').textContent=cat;
+    $('count').style.display='';$('count').textContent=(idx+1)+' / '+n;
+    $('ttl').style.display='';$('ttl').style.borderLeft='';$('ttl').textContent=p.title;
+    $('txt').className='txt';$('txt').textContent=p.body||'';
+    var chip=$('chip'),d=ymd(p.eventDate);chip.textContent='';chip.className='';
+    if(d){
+      var k=Math.round((d-ymd(today()))/86400000);
+      chip.className='chip'+(k===0?' today':'');
+      chip.textContent=(d.getMonth()+1)+'月'+d.getDate()+'日('+WEEK[d.getDay()]+')'+(k===0?' 本日':(k>0?' あと'+k+'日':''));
+    }
+    for(var i=0;i<Math.min(n,4);i++){
+      var q=posts[(idx+i)%n],it=el('div','it'+(i===0?' now':''));
+      it.setAttribute('data-cat',q.category||'一般');
+      it.appendChild(el('b','',(i===0?'▶ ':i+'. ')+LABELS[i]));
+      it.appendChild(document.createTextNode('【'+(q.category||'一般')+'】'+q.title));
+      box.appendChild(it);
+    }
+    bar.style.animation='p '+setting('rotateSeconds',10,3)+'s linear forwards';
+    fit();
+  }
+
+  function go(step){
+    clearTimeout(timer);
+    if(step&&posts.length>1)idx=(idx+step)%posts.length;
+    render();
+    var w=$('wrap');w.classList.remove('fade');void w.offsetWidth;w.classList.add('fade');
+    timer=setTimeout(function(){go(1);},setting('rotateSeconds',10,3)*1000);
+  }
+
+  function renderTicker(){
+    var tips=(data.tips||[]).filter(function(t){return t&&t.text;}), tk=$('ticker'), box=$('mq');
+    tk.hidden=!tips.length;box.textContent='';
+    if(!tips.length)return;
+    function group(rep){var g=el('div','grp');for(var r=0;r<rep;r++)tips.forEach(function(t){g.appendChild(el('span','tip',t.text));g.appendChild(el('span','sep','◆'));});return g;}
+    var track=el('div','trk'),g=group(1);track.appendChild(g);box.appendChild(track);
+    var rep=Math.max(1,Math.ceil(box.clientWidth/(g.offsetWidth||1)));
+    if(rep>1){track.textContent='';g=group(rep);track.appendChild(g);}
+    track.appendChild(g.cloneNode(true));
+    var rem=parseFloat(getComputedStyle(document.documentElement).fontSize)||16;
+    track.style.animationDuration=Math.max(5,g.offsetWidth/((SPEED[setting('tipSpeed',2,1)]||SPEED[2])*rem))+'s';
+  }
+
+  async function load(){
+    try{
+      var r=await sb.from('board_data').select('data').eq('id',1).single();
+      if(r.error)throw r.error;
+      var d=r.data.data||{}, s=JSON.stringify(d);
+      if(s===raw)return;
+      raw=s;
+      data={settings:d.settings||{},posts:Array.isArray(d.posts)?d.posts:[],tips:Array.isArray(d.tips)?d.tips:[]};
+      renderTicker();go(0);
+    }catch(e){console.error('掲示板データを取得できません:',e);}
+  }
+
+  window.addEventListener('resize',function(){renderTicker();fit();});
+  render();tick();setInterval(tick,1000);
+  load();setInterval(load,30000);
+})();
+</script>
+</body>
+</html>
